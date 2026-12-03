@@ -1,0 +1,5 @@
+const CACHE='matt-carbon-shell-v14';
+const SHELL=['assets/css/style.css?v=18','assets/css/brand-system.css?v=4','assets/css/workspace.css?v=2','assets/css/madar-tools.css?v=3','assets/js/app.js?v=16','assets/js/madar.js?v=4','assets/js/live-search.js?v=2','assets/js/i18n.js?v=8','assets/js/audit.js','manifest.webmanifest','assets/icons/icon-192.svg','assets/icons/icon-512.svg'];
+self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(SHELL)).then(()=>self.skipWaiting())));
+self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('matt-carbon-shell-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
+self.addEventListener('fetch',event=>{if(event.request.method!=='GET')return;const url=new URL(event.request.url);if(url.origin!==location.origin||!SHELL.some(path=>url.pathname.endsWith('/'+path.split('?')[0])&&url.search===(path.includes('?')?'?'+path.split('?')[1]:'')))return;event.respondWith(caches.open(CACHE).then(cache=>cache.match(event.request)).then(cached=>cached||fetch(event.request)));});

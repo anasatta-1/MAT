@@ -1,0 +1,16 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__.'/includes/auth.php';require_auth();require_once __DIR__.'/includes/google.php';$me=current_user();
+try{
+ $state=(string)($_GET['state']??'');$expected=(string)($_SESSION['google_oauth_state']??'');unset($_SESSION['google_oauth_state']);
+ if($state===''||$expected===''||!hash_equals($expected,$state))throw new RuntimeException('Google connection could not be verified. Please try again.');
+ if(isset($_GET['error']))throw new RuntimeException('Google account access was cancelled or denied.');
+ $code=(string)($_GET['code']??'');if($code==='')throw new RuntimeException('Google did not return an authorization code.');
+ $ch=curl_init('https://oauth2.googleapis.com/token');curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>http_build_query(['code'=>$code,'client_id'=>google_client_id(),'client_secret'=>google_client_secret(),'redirect_uri'=>google_redirect_uri(),'grant_type'=>'authorization_code']),CURLOPT_HTTPHEADER=>['Content-Type: application/x-www-form-urlencoded'],CURLOPT_TIMEOUT=>25,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2]);$ca=__DIR__.'/certs/cacert.pem';if(is_file($ca))curl_setopt($ch,CURLOPT_CAINFO,$ca);$body=curl_exec($ch);$status=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);$error=curl_error($ch);curl_close($ch);$tokens=json_decode((string)$body,true);if($body===false||$error||$status<200||$status>=300||!is_array($tokens))throw new RuntimeException('Google authorization could not be completed. Please try again.');
+ $refresh=(string)($tokens['refresh_token']??'');if($refresh===''){$q=$pdo->prepare('SELECT refresh_token_encrypted FROM google_connections WHERE user_id=?');$q->execute([(int)$me['id']]);$existing=$q->fetchColumn();if($existing)$refresh=google_decrypt_token((string)$existing);}if($refresh==='')throw new RuntimeException('Google did not provide ongoing access. Disconnect the account and try connecting again.');
+ $profile=google_http('https://www.googleapis.com/oauth2/v2/userinfo','GET',null,(string)$tokens['access_token']);$email=filter_var((string)($profile['email']??''),FILTER_VALIDATE_EMAIL);if(!$email)throw new RuntimeException('Google did not provide a valid account email.');
+ $encrypted=google_encrypt_token($refresh);$q=$pdo->prepare('INSERT INTO google_connections(user_id,company_id,google_email,refresh_token_encrypted) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE company_id=VALUES(company_id),google_email=VALUES(google_email),refresh_token_encrypted=VALUES(refresh_token_encrypted)');$q->execute([(int)$me['id'],(int)$me['company_id'],$email,$encrypted]);
+ $q=$pdo->prepare('UPDATE users SET email=? WHERE id=? AND company_id=?');$q->execute([$email,(int)$me['id'],(int)$me['company_id']]);
+  $q=$pdo->prepare('SELECT calendar_opt_in FROM google_connections WHERE user_id=?');$q->execute([(int)$me['id']]);if($q->fetchColumn())google_calendar_sync_user($pdo,(int)$me['id']);
+ flash('success','Google account connected: '.$email);header('Location: settings.php');exit;
+}catch(Throwable $e){error_log('Google connection failed: '.$e->getMessage());flash('error',$e instanceof RuntimeException?$e->getMessage():'Google connection failed. Check the account and try again.');header('Location: settings.php');exit;}
