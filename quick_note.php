@@ -1,0 +1,7 @@
+<?php
+require_once __DIR__.'/includes/auth.php'; require_auth();
+if($_SERVER['REQUEST_METHOD']!=='POST'){http_response_code(405);exit('Method not allowed.');}
+verify_csrf();$u=current_user();$body=trim((string)($_POST['body']??''));$projectId=(int)($_POST['project_id']??0);$scopeIds=team_user_ids($pdo,$u,true);
+$allowed=false;if($projectId>0){if(is_manager()){$s=$pdo->prepare('SELECT 1 FROM projects WHERE id=? AND company_id=?');$s->execute([$projectId,(int)$u['company_id']]);$allowed=(bool)$s->fetchColumn();}else{$in=team_placeholders($scopeIds);$s=$pdo->prepare("SELECT 1 FROM projects p WHERE p.id=? AND p.company_id=? AND (EXISTS(SELECT 1 FROM project_members pm WHERE pm.project_id=p.id AND pm.user_id IN ($in)) OR EXISTS(SELECT 1 FROM tickets t WHERE t.project_id=p.id AND t.assigned_to IN ($in)) OR p.department_id=?)");$s->execute(array_merge([$projectId,(int)$u['company_id']],$scopeIds,$scopeIds,[(int)($u['department_id']??0)]));$allowed=(bool)$s->fetchColumn();}}
+if($body===''||mb_strlen($body)>5000){flash('error','Write a note between 1 and 5,000 characters.');}elseif(!$allowed){flash('error','Choose an authorized project before saving the note.');}else{$s=$pdo->prepare('INSERT INTO quick_notes(company_id,user_id,project_id,body) VALUES(?,?,?,?)');$s->execute([(int)$u['company_id'],(int)$u['id'],$projectId,$body]);flash('success','Quick note saved.');}
+header('Location: index.php');exit;

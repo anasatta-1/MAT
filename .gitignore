@@ -1,0 +1,15 @@
+/includes/groq_config.php
+/includes/google_config.php
+/certs/
+/uploads/*
+!/uploads/.htaccess
+!/uploads/index.html
+/uploads/.chunks/
+!/uploads/chat/
+/uploads/chat/*
+!/uploads/chat/.htaccess
+!/uploads/chat/index.html
+!/uploads/documents/
+/uploads/documents/*
+!/uploads/documents/.htaccess
+!/uploads/documents/index.html
